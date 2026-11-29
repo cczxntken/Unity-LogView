@@ -48,6 +48,8 @@ namespace RuntimeLogPanel
         readonly Texture2D _iconLog;
         readonly Texture2D _iconWarning;
         readonly Texture2D _iconError;
+        readonly Texture2D _iconAssert;
+        readonly Texture2D _iconException;
 
         RectTransform _track;
         Image _trackImage;
@@ -87,6 +89,8 @@ namespace RuntimeLogPanel
             _iconLog = RuntimeLogPanelUIFactory.LoadIcon(RuntimeLogPanelStyle.IconLog);
             _iconWarning = RuntimeLogPanelUIFactory.LoadIcon(RuntimeLogPanelStyle.IconWarning);
             _iconError = RuntimeLogPanelUIFactory.LoadIcon(RuntimeLogPanelStyle.IconError);
+            _iconAssert = RuntimeLogPanelUIFactory.LoadIcon(RuntimeLogPanelStyle.IconAssert);
+            _iconException = RuntimeLogPanelUIFactory.LoadIcon(RuntimeLogPanelStyle.IconException);
 
             RuntimeLogPanelUIFactory.AddNestedCanvas(container, true);
             RectTransform viewport;
@@ -384,6 +388,9 @@ namespace RuntimeLogPanel
             {
                 case LogType.Log: return _iconLog;
                 case LogType.Warning: return _iconWarning;
+                case LogType.Error: return _iconError;
+                case LogType.Assert: return _iconAssert;
+                case LogType.Exception: return _iconException;
                 default: return _iconError;
             }
         }

@@ -103,11 +103,11 @@ namespace RuntimeLogPanel
         public const float ToolbarVerticalMargin = 2f;
         public const float DividerWidth = 1f;
 
-        // 抽屉布局：按钮间距、内边距；箭头图标朝下（收起）/朝上（展开）的 Z 轴旋转角
+        // 抽屉布局：按钮间距、内边距；chevron 基准朝下，收起 0°（朝下）/展开 180°（朝上）
         public const float DrawerButtonGap = 6f;
         public const float DrawerPadding = 6f;
-        public const float DrawerArrowCollapsedAngle = 90f;
-        public const float DrawerArrowExpandedAngle = -90f;
+        public const float DrawerArrowCollapsedAngle = 0f;
+        public const float DrawerArrowExpandedAngle = 180f;
         // 搜索框整体最小宽度、期望输入区宽度占 rowHeight 的倍数（空间紧张时优先压缩类型开关的计数区）
         public const float SearchMinWidthRatio = 3f;
         public const float SearchPreferredInputRatio = 3f;
@@ -146,6 +146,10 @@ namespace RuntimeLogPanel
         public const string IconSoftware = "software";
         public const string IconDate = "date";
         public const string IconUser = "user";
+        public const string IconUnityVersion = "unityVersion";
+        public const string IconAssert = "assert_icon";
+        public const string IconException = "exception_icon";
+        public const string IconChevron = "chevron";
 
         static Font _font;
 

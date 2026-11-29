@@ -73,7 +73,7 @@ namespace RuntimeLogPanel
             Image separator = RuntimeLogPanelUIFactory.CreateImage(_toolbarRect, "Separator", RuntimeLogPanelColors.Separator, false);
             RuntimeLogPanelUIFactory.SetBottomStretch(separator.rectTransform, RuntimeLogPanelStyle.ToolbarSeparatorHeight);
 
-            _btnDrawer = RuntimeLogPanelUIFactory.CreateIconButton(_toolbarRect, "DrawerToggle", RuntimeLogPanelStyle.IconBack);
+            _btnDrawer = RuntimeLogPanelUIFactory.CreateIconButton(_toolbarRect, "DrawerToggle", RuntimeLogPanelStyle.IconChevron);
             _btnDrawer.Button.onClick.AddListener(ToggleDrawer);
             ApplyDrawerArrow();
 

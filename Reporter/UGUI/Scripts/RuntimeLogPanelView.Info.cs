@@ -41,7 +41,7 @@ namespace RuntimeLogPanel
             RuntimeLogPanelStyle.IconFps,
             RuntimeLogPanelStyle.IconUser,
             RuntimeLogPanelStyle.IconScene,
-            RuntimeLogPanelStyle.IconScene,
+            RuntimeLogPanelStyle.IconUnityVersion,
         };
 
         static readonly string[] ToggleIcons =
@@ -62,6 +62,7 @@ namespace RuntimeLogPanel
         readonly RuntimeLogIconButton[] _toggleButtons = new RuntimeLogIconButton[ToolbarOptionCount];
 
         RectTransform _infoContent;
+        RectTransform _infoViewport;
         ScrollRect _infoScroll;
         Text _toggleHeading;
         Text _sizeLabel;
@@ -78,8 +79,7 @@ namespace RuntimeLogPanel
         void BuildInfoPage()
         {
             RuntimeLogPanelUIFactory.AddNestedCanvas(_infoPage, true);
-            RectTransform viewport;
-            _infoScroll = RuntimeLogPanelUIFactory.CreateScrollRect(_infoPage, "Scroll", false, out viewport, out _infoContent);
+            _infoScroll = RuntimeLogPanelUIFactory.CreateScrollRect(_infoPage, "Scroll", false, out _infoViewport, out _infoContent);
 
             for (int i = 0; i < InfoRowCount; i++)
             {
@@ -109,9 +109,11 @@ namespace RuntimeLogPanel
             _sizeSlider = RuntimeLogPanelUIFactory.CreateSlider(_infoContent, "SizeSlider", RuntimeLogPanelStyle.MinRowHeight, RuntimeLogPanelStyle.MaxRowHeight);
             _sizeSlider.onValueChanged.AddListener(OnSizeSliderChanged);
 
-            _btnBack = RuntimeLogPanelUIFactory.CreateIconButton(_infoContent, "Back", RuntimeLogPanelStyle.IconBack);
-            _btnBack.Button.onClick.AddListener(() => ShowPage(Page.Logs));
+            BuildIconLegend();
 
+            // 返回按钮挂在 Info 页固定层（滚动视口之外），并保持末位兄弟节点以绘制在滚动内容之上
+            _btnBack = RuntimeLogPanelUIFactory.CreateIconButton(_infoPage, "Back", RuntimeLogPanelStyle.IconBack);
+            _btnBack.Button.onClick.AddListener(() => ShowPage(Page.Logs));
         }
 
         #endregion
@@ -124,6 +126,7 @@ namespace RuntimeLogPanel
             float pad = rowHeight * 0.2f;
             float left = rowHeight * 0.5f;
             float iconSize = rowHeight * 0.8f;
+            float side = rowHeight * 2f;
             float textX = left + iconSize + pad;
             float textWidth = Mathf.Max(1f, _panelWidth - textX - left);
             int fontSize = RuntimeLogPanelStyle.BodyFontSizeOf(rowHeight);
@@ -131,7 +134,13 @@ namespace RuntimeLogPanel
 
             _infoScroll.scrollSensitivity = rowHeight * 0.5f;
 
-            float y = rowHeight;
+            // 固定返回按钮独占顶部 headerHeight 带，滚动视口整体下移同高，内容不会滚到按钮下方
+            float headerHeight = side + pad * 2f;
+            RuntimeLogPanelUIFactory.Stretch(_infoViewport, 0f, 0f, headerHeight, 0f);
+            RuntimeLogPanelUIFactory.SetAnchored(_btnBack.Rect, topLeft, topLeft, new Vector2(left, -pad), new Vector2(side, side));
+            _btnBack.SetSize(side, side);
+
+            float y = pad;
             for (int i = 0; i < InfoRowCount; i++)
             {
                 RuntimeLogPanelUIFactory.SetAnchored(_infoRowIcons[i].rectTransform, topLeft, topLeft,
@@ -149,7 +158,6 @@ namespace RuntimeLogPanel
                 new Vector2(left, -y), new Vector2(textWidth, rowHeight));
             y += rowHeight;
 
-            float side = rowHeight * 2f;
             int perRow = Mathf.Max(1, Mathf.FloorToInt((_panelWidth - left * 2f + ToolbarToggleGap) / (side + ToolbarToggleGap)));
             for (int i = 0; i < ToolbarOptionCount; i++)
             {
@@ -176,9 +184,7 @@ namespace RuntimeLogPanel
             _sizeSlider.SetValueWithoutNotify(_rowHeight);
             y += rowHeight * 2f;
 
-            RuntimeLogPanelUIFactory.SetAnchored(_btnBack.Rect, topLeft, topLeft, new Vector2(left, -y), new Vector2(side, side));
-            _btnBack.SetSize(side, side);
-            y += side + rowHeight;
+            y = LayoutIconLegend(y, rowHeight, left, iconSize, pad, fontSize);
 
             _infoContent.sizeDelta = new Vector2(0f, y);
         }
