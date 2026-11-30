@@ -360,6 +360,44 @@ namespace RuntimeLogPanel
             return scroll;
         }
 
+        // 细窄常显竖向滚动条：滑轨贴 parent 右缘，视口同时让出滚动条宽度；parent 需与 viewport 所在 ScrollRect 同尺寸
+        public static Scrollbar CreateThinVerticalScrollbar(ScrollRect scroll, RectTransform viewport, Transform parent)
+        {
+            Image track = CreateImage(parent, "Scrollbar", RuntimeLogPanelColors.ScrollbarTrack, true);
+            Image handle = CreateImage(track.transform, "Handle", RuntimeLogPanelColors.ScrollbarHandle, true);
+
+            Scrollbar bar = track.gameObject.AddComponent<Scrollbar>();
+            bar.handleRect = handle.rectTransform;
+            bar.targetGraphic = handle;
+            bar.transition = Selectable.Transition.None;
+            Navigation navigation = bar.navigation;
+            navigation.mode = Navigation.Mode.None;
+            bar.navigation = navigation;
+            bar.direction = Scrollbar.Direction.BottomToTop;
+            bar.numberOfSteps = 0;
+            bar.interactable = true;
+
+            scroll.verticalScrollbar = bar;
+            scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.Permanent;
+            scroll.verticalScrollbarSpacing = 0f;
+
+            SetVerticalScrollbarInsets(bar, viewport, 0f, 0f);
+            return bar;
+        }
+
+        // 视口与滑轨共用同一组上下留白，视口右缘固定让出滚动条宽度；页面有顶部固定区时由页面布局重复调用
+        public static void SetVerticalScrollbarInsets(Scrollbar bar, RectTransform viewport, float top, float bottom)
+        {
+            Stretch(viewport, 0f, RuntimeLogPanelStyle.VerticalScrollbarWidth, top, bottom);
+
+            RectTransform track = (RectTransform)bar.transform;
+            track.anchorMin = new Vector2(1f, 0f);
+            track.anchorMax = new Vector2(1f, 1f);
+            track.pivot = new Vector2(1f, 0.5f);
+            track.offsetMin = new Vector2(-RuntimeLogPanelStyle.VerticalScrollbarWidth, bottom);
+            track.offsetMax = new Vector2(0f, -top);
+        }
+
         public static InputField CreateInputField(Transform parent, string name, string placeholder)
         {
             // 底色与描边由父节点绘制，这里只提供射线承接区

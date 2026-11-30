@@ -105,6 +105,7 @@ namespace RuntimeGmPanel
             _listRect = RuntimeLogPanelUIFactory.CreateRect("EntryList", _root);
             RuntimeLogPanelUIFactory.AddNestedCanvas(_listRect, true);
             _listScroll = RuntimeLogPanelUIFactory.CreateScrollRect(_listRect, "Scroll", false, out _listViewport, out _listContent);
+            RuntimeLogPanelUIFactory.CreateThinVerticalScrollbar(_listScroll, _listViewport, _listRect);
 
             _emptyText = RuntimeLogPanelUIFactory.CreateText(_listViewport, "Empty", 16, RuntimeLogPanelColors.TextSecondary, TextAnchor.MiddleCenter);
             RuntimeLogPanelUIFactory.Stretch(_emptyText.rectTransform);
@@ -207,8 +208,9 @@ namespace RuntimeGmPanel
             if (_width <= 0f)
                 return;
 
+            float rowWidth = _width - RuntimeLogPanelStyle.VerticalScrollbarWidth;
             for (int i = 0; i < _rows.Count; i++)
-                _rows[i].Layout(_width, _rowHeight);
+                _rows[i].Layout(rowWidth, _rowHeight);
             ApplyFilter();
         }
 

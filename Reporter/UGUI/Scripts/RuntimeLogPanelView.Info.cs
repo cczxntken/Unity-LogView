@@ -64,6 +64,7 @@ namespace RuntimeLogPanel
         RectTransform _infoContent;
         RectTransform _infoViewport;
         ScrollRect _infoScroll;
+        Scrollbar _infoScrollbar;
         Text _toggleHeading;
         Text _sizeLabel;
         Slider _sizeSlider;
@@ -80,6 +81,7 @@ namespace RuntimeLogPanel
         {
             RuntimeLogPanelUIFactory.AddNestedCanvas(_infoPage, true);
             _infoScroll = RuntimeLogPanelUIFactory.CreateScrollRect(_infoPage, "Scroll", false, out _infoViewport, out _infoContent);
+            _infoScrollbar = RuntimeLogPanelUIFactory.CreateThinVerticalScrollbar(_infoScroll, _infoViewport, _infoPage);
 
             for (int i = 0; i < InfoRowCount; i++)
             {
@@ -128,7 +130,8 @@ namespace RuntimeLogPanel
             float iconSize = rowHeight * 0.8f;
             float side = rowHeight * 2f;
             float textX = left + iconSize + pad;
-            float textWidth = Mathf.Max(1f, _panelWidth - textX - left);
+            float contentWidth = _panelWidth - RuntimeLogPanelStyle.VerticalScrollbarWidth;
+            float textWidth = Mathf.Max(1f, contentWidth - textX - left);
             int fontSize = RuntimeLogPanelStyle.BodyFontSizeOf(rowHeight);
             Vector2 topLeft = new Vector2(0f, 1f);
 
@@ -136,7 +139,7 @@ namespace RuntimeLogPanel
 
             // 固定返回按钮独占顶部 headerHeight 带，滚动视口整体下移同高，内容不会滚到按钮下方
             float headerHeight = side + pad * 2f;
-            RuntimeLogPanelUIFactory.Stretch(_infoViewport, 0f, 0f, headerHeight, 0f);
+            RuntimeLogPanelUIFactory.SetVerticalScrollbarInsets(_infoScrollbar, _infoViewport, headerHeight, 0f);
             RuntimeLogPanelUIFactory.SetAnchored(_btnBack.Rect, topLeft, topLeft, new Vector2(left, -pad), new Vector2(side, side));
             _btnBack.SetSize(side, side);
 
@@ -158,7 +161,7 @@ namespace RuntimeLogPanel
                 new Vector2(left, -y), new Vector2(textWidth, rowHeight));
             y += rowHeight;
 
-            int perRow = Mathf.Max(1, Mathf.FloorToInt((_panelWidth - left * 2f + ToolbarToggleGap) / (side + ToolbarToggleGap)));
+            int perRow = Mathf.Max(1, Mathf.FloorToInt((contentWidth - left * 2f + ToolbarToggleGap) / (side + ToolbarToggleGap)));
             for (int i = 0; i < ToolbarOptionCount; i++)
             {
                 int column = i % perRow;
@@ -179,12 +182,12 @@ namespace RuntimeLogPanel
             RuntimeLogPanelUIFactory.SetAnchored(_sizeLabel.rectTransform, topLeft, topLeft,
                 new Vector2(left, -y), new Vector2(labelWidth, rowHeight));
             RuntimeLogPanelUIFactory.SetAnchored((RectTransform)_sizeSlider.transform, topLeft, topLeft,
-                new Vector2(sliderX, -y), new Vector2(Mathf.Max(rowHeight, _panelWidth - sliderX - left), rowHeight));
+                new Vector2(sliderX, -y), new Vector2(Mathf.Max(rowHeight, contentWidth - sliderX - left), rowHeight));
             LayoutSliderHandle(rowHeight * 0.6f);
             _sizeSlider.SetValueWithoutNotify(_rowHeight);
             y += rowHeight * 2f;
 
-            y = LayoutIconLegend(y, rowHeight, left, iconSize, pad, fontSize);
+            y = LayoutIconLegend(y, contentWidth, rowHeight, left, iconSize, pad, fontSize);
 
             _infoContent.sizeDelta = new Vector2(0f, y);
         }

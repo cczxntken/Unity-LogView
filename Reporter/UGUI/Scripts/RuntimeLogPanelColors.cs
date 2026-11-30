@@ -37,6 +37,9 @@ namespace RuntimeLogPanel
         // 搜索框
         public static readonly Color SearchBackground = Hex(0x0E1116);
         public static readonly Color SearchBorder = Hex(0x2A3340);
+        // 竖向滚动条：滑轨压暗行底但不抢眼，滑块在深色行上保持可辨
+        public static readonly Color ScrollbarTrack = Hex(0x0A0D11, 0.7f);
+        public static readonly Color ScrollbarHandle = Hex(0x4A5666);
         // 日志正文
         public static readonly Color LogText = Hex(0xC6D2E0);
         // Warning 类型
@@ -102,6 +105,8 @@ namespace RuntimeLogPanel
         public const float ToolbarSeparatorHeight = 2f;
         public const float ToolbarVerticalMargin = 2f;
         public const float DividerWidth = 1f;
+        // 竖向细滚动条宽度：视口内缩量与各页内容宽度的唯一来源
+        public const float VerticalScrollbarWidth = 6f;
 
         // 抽屉布局：按钮间距、内边距；chevron 基准朝下，收起 0°（朝下）/展开 180°（朝上）
         public const float DrawerButtonGap = 6f;

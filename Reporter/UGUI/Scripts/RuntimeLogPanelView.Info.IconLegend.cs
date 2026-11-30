@@ -84,16 +84,16 @@ namespace RuntimeLogPanel
 
         #region 布局
 
-        // 返回布局结束后的 y；列数算法与工具栏显隐开关网格一致，上限两列
-        float LayoutIconLegend(float y, float rowHeight, float left, float iconSize, float pad, int fontSize)
+        // contentWidth 为已扣除滚动条的内容宽；返回布局结束后的 y；列数算法与工具栏显隐开关网格一致，上限两列
+        float LayoutIconLegend(float y, float contentWidth, float rowHeight, float left, float iconSize, float pad, int fontSize)
         {
             _iconLegendHeading.fontSize = fontSize;
             RuntimeLogPanelUIFactory.SetAnchored(_iconLegendHeading.rectTransform, TopLeft, TopLeft,
-                new Vector2(left, -y), new Vector2(Mathf.Max(1f, _panelWidth - left * 2f), rowHeight));
+                new Vector2(left, -y), new Vector2(Mathf.Max(1f, contentWidth - left * 2f), rowHeight));
             y += rowHeight;
 
             float gap = ToolbarToggleGap;
-            float available = _panelWidth - left * 2f;
+            float available = contentWidth - left * 2f;
             int columns = Mathf.Clamp(Mathf.FloorToInt((available + gap) / (rowHeight * IconLegendItemMinWidthRatio + gap)), 1, IconLegendMaxColumns);
             float itemWidth = (available - (columns - 1) * gap) / columns;
             float textWidth = Mathf.Max(1f, itemWidth - iconSize - pad);
