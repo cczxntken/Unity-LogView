@@ -242,7 +242,7 @@ namespace RuntimeLogPanel
 
             _builder.Clear()
                 .Append("Mem Usage Of Logs ").Append(_core.LogsMemoryMB.ToString("0.000")).Append(" mb    GC Memory ")
-                .Append((GC.GetTotalMemory(false) / (1024f * 1024f)).ToString("0.000")).Append(" mb");
+                .Append(_core.ManagedMemoryMB.ToString("0.000")).Append(" mb");
             _infoRowTexts[(int)InfoRowId.MemoryUsage].text = _builder.ToString();
 
             _builder.Clear().Append(DateTime.Now.ToString()).Append(" - Application Started At ").Append(_launchTimeText);

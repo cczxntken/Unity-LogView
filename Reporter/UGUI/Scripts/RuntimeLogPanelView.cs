@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
 using UnityEngine.UI;
@@ -12,6 +13,8 @@ namespace RuntimeLogPanel
         {
             Logs,
             Info,
+            // 外部插件页统一挂在 Custom 下，页内切换由扩展页自身与子页 Id 决定
+            Custom,
         }
 
         // 单行自适应文本的最小字号，场景名等长文本缩到此值仍放不下时被裁掉
@@ -21,11 +24,14 @@ namespace RuntimeLogPanel
         readonly RectTransform _root;
         readonly string _launchTimeText;
         readonly StringBuilder _builder = new StringBuilder(512);
+        readonly Dictionary<string, IRuntimePanelPage> _subPages = new Dictionary<string, IRuntimePanelPage>();
+        readonly Dictionary<string, RectTransform> _subPageRects = new Dictionary<string, RectTransform>();
 
         RectTransform _logsPage;
         RectTransform _listRect;
         RectTransform _infoPage;
         RuntimeLogPanelList _list;
+        IRuntimePanelPage _activeSubPage;
         Page _page = Page.Logs;
 
         int _rowHeight = RuntimeLogPanelStyle.DefaultRowHeight;
@@ -92,12 +98,16 @@ namespace RuntimeLogPanel
                     RefreshLogs();
             }
 
+            // 扩展页每帧驱动：其内部搜索防抖（SearchDebounce）比动态刷新周期短，放进 0.5s 分支会被拉长
+            if (_page == Page.Custom)
+                _activeSubPage?.Tick(deltaTime);
+
             if (_dynamicTimer >= RuntimeLogPanelStyle.DynamicRefreshInterval)
             {
                 _dynamicTimer = 0f;
                 if (_page == Page.Logs)
                     UpdateToolbarDynamic();
-                else
+                else if (_page == Page.Info)
                     UpdateInfoDynamic();
             }
         }
@@ -132,6 +142,9 @@ namespace RuntimeLogPanel
 
         void ShowPage(Page page)
         {
+            if (page != Page.Custom)
+                HideSubPages();
+
             _page = page;
             CloseDrawer();
             _logsPage.gameObject.SetActive(page == Page.Logs);
@@ -143,12 +156,102 @@ namespace RuntimeLogPanel
                 RefreshLogs();
                 UpdateToolbarDynamic();
             }
-            else
+            else if (page == Page.Info)
             {
                 UpdateInfoStatic();
                 UpdateInfoDynamic();
             }
         }
+
+        public void ShowLogsPage()
+        {
+            ShowPage(Page.Logs);
+        }
+
+        #region 扩展页
+
+        public void RegisterSubPage(IRuntimePanelPage page)
+        {
+            if (page == null || string.IsNullOrEmpty(page.Id))
+            {
+                Debug.LogError("[RuntimeLogPanel] 扩展页注册失败：页对象或其 Id 为空");
+                return;
+            }
+
+            if (_subPages.ContainsKey(page.Id))
+            {
+                Debug.LogWarning("[RuntimeLogPanel] 扩展页重复注册，已忽略: " + page.Id);
+                return;
+            }
+
+            RectTransform container = RuntimeLogPanelUIFactory.CreateRect("Page_" + page.Id, _root);
+            RuntimeLogPanelUIFactory.Stretch(container);
+            page.Build(container);
+            container.gameObject.SetActive(false);
+            _subPages.Add(page.Id, page);
+            _subPageRects.Add(page.Id, container);
+
+            // 视图可能已持有真实尺寸，补建的页要立刻拿到一次布局，否则会以零尺寸构建内容
+            if (_panelWidth > 0f && _panelHeight > 0f)
+                page.Layout(_panelWidth, _panelHeight, _rowHeight);
+        }
+
+        public void RemoveSubPage(string pageId)
+        {
+            if (string.IsNullOrEmpty(pageId) || !_subPages.TryGetValue(pageId, out IRuntimePanelPage page))
+                return;
+
+            bool active = _activeSubPage == page;
+            if (active)
+            {
+                page.OnHidden();
+                _activeSubPage = null;
+            }
+
+            _subPages.Remove(pageId);
+            if (_subPageRects.TryGetValue(pageId, out RectTransform rect))
+            {
+                _subPageRects.Remove(pageId);
+                rect.gameObject.SetActive(false);
+                UnityEngine.Object.Destroy(rect.gameObject);
+            }
+
+            if (active)
+                ShowPage(Page.Logs);
+        }
+
+        public void ShowSubPage(string pageId)
+        {
+            if (string.IsNullOrEmpty(pageId) || !_subPages.TryGetValue(pageId, out IRuntimePanelPage page))
+            {
+                Debug.LogError("[RuntimeLogPanel] 未找到扩展页: " + pageId);
+                return;
+            }
+
+            HideSubPages();
+            _page = Page.Custom;
+            CloseDrawer();
+            _logsPage.gameObject.SetActive(false);
+            _infoPage.gameObject.SetActive(false);
+            _subPageRects[pageId].gameObject.SetActive(true);
+            _activeSubPage = page;
+            _dynamicTimer = 0f;
+            page.OnShown();
+        }
+
+        void HideSubPages()
+        {
+            if (_activeSubPage != null)
+            {
+                _activeSubPage.OnHidden();
+                _activeSubPage = null;
+            }
+
+            foreach (RectTransform rect in _subPageRects.Values)
+                rect.gameObject.SetActive(false);
+        }
+
+        #endregion
 
         void RefreshLogs()
         {
@@ -199,6 +302,9 @@ namespace RuntimeLogPanel
             LayoutDetail();
             LayoutInfoBar();
             LayoutInfoPage();
+
+            foreach (IRuntimePanelPage page in _subPages.Values)
+                page.Layout(_panelWidth, _panelHeight, rowHeight);
         }
 
         #endregion

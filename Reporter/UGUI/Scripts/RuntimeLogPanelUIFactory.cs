@@ -72,6 +72,43 @@ namespace RuntimeLogPanel
         }
     }
 
+    internal sealed class RuntimeLogTextButton
+    {
+        public RectTransform Rect;
+        public Image Background;
+        public Text Label;
+        public Image AccentLine;
+        public Button Button;
+
+        bool _active;
+        bool _activeInitialized;
+
+        // 与图标按钮共用同一套激活语义：底色切换 + 底部强调线 + 文字提亮
+        public void SetActiveState(bool active)
+        {
+            if (_activeInitialized && _active == active)
+                return;
+            _activeInitialized = true;
+            _active = active;
+
+            Color normal = active ? RuntimeLogPanelColors.ButtonActive : RuntimeLogPanelColors.ButtonNormal;
+            ColorBlock colors = Button.colors;
+            colors.normalColor = normal;
+            colors.selectedColor = normal;
+            colors.highlightedColor = active ? RuntimeLogPanelColors.ButtonActive : RuntimeLogPanelColors.ButtonHover;
+            colors.pressedColor = RuntimeLogPanelColors.ButtonPressed;
+            Button.colors = colors;
+
+            AccentLine.enabled = active;
+            Label.color = active ? RuntimeLogPanelColors.TextPrimary : RuntimeLogPanelColors.TextSecondary;
+        }
+
+        public void SetSize(float width, float height)
+        {
+            Rect.sizeDelta = new Vector2(width, height);
+        }
+    }
+
     internal static class RuntimeLogPanelUIFactory
     {
         static readonly Dictionary<string, Texture2D> _iconCache = new Dictionary<string, Texture2D>();
@@ -99,6 +136,12 @@ namespace RuntimeLogPanel
             go.layer = parent.gameObject.layer;
             RectTransform rect = (RectTransform)go.transform;
             rect.SetParent(parent, false);
+            // 引擎默认是 100x100 居中矩形，漏定位的节点会大块压行；归零后漏定位只表现为零尺寸
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.zero;
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.sizeDelta = Vector2.zero;
+            rect.anchoredPosition = Vector2.zero;
             return rect;
         }
 
@@ -225,6 +268,36 @@ namespace RuntimeLogPanel
             icon.rectTransform.anchorMax = new Vector2(0f, 0.5f);
             icon.rectTransform.pivot = new Vector2(0.5f, 0.5f);
             result.Icon = icon;
+
+            Image accent = CreateImage(background.transform, "AccentLine", RuntimeLogPanelColors.Accent, false);
+            SetBottomStretch(accent.rectTransform, RuntimeLogPanelStyle.AccentLineHeight);
+            result.AccentLine = accent;
+
+            result.SetActiveState(false);
+            return result;
+        }
+
+        public static RuntimeLogTextButton CreateTextButton(Transform parent, string name, string text)
+        {
+            RuntimeLogTextButton result = new RuntimeLogTextButton();
+            Image background = CreateImage(parent, name, Color.white, true);
+            result.Rect = background.rectTransform;
+            result.Rect.anchorMin = new Vector2(0f, 0.5f);
+            result.Rect.anchorMax = new Vector2(0f, 0.5f);
+            result.Rect.pivot = new Vector2(0f, 0.5f);
+            result.Background = background;
+
+            Button button = background.gameObject.AddComponent<Button>();
+            ConfigureTintButton(button, background);
+            result.Button = button;
+
+            Text label = CreateText(background.transform, "Label", 16, RuntimeLogPanelColors.TextSecondary, TextAnchor.MiddleCenter, FontStyle.Bold);
+            label.text = text;
+            label.horizontalOverflow = HorizontalWrapMode.Wrap;
+            label.resizeTextForBestFit = true;
+            label.resizeTextMinSize = 8;
+            Stretch(label.rectTransform, RuntimeLogPanelStyle.DividerWidth, RuntimeLogPanelStyle.DividerWidth, 0f, 0f);
+            result.Label = label;
 
             Image accent = CreateImage(background.transform, "AccentLine", RuntimeLogPanelColors.Accent, false);
             SetBottomStretch(accent.rectTransform, RuntimeLogPanelStyle.AccentLineHeight);

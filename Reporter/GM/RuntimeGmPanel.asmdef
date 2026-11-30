@@ -1,0 +1,17 @@
+{
+    "name": "RuntimeGmPanel",
+    "rootNamespace": "RuntimeGmPanel",
+    "references": [
+        "UnityEngine.UI",
+        "RuntimeLogPanel"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

@@ -12,20 +12,33 @@ namespace RuntimeLogPanel
         // Option 为 -1 表示常驻按钮，否则对应 Info 页 9 个显隐开关之一
         readonly struct DrawerItem
         {
-            public readonly RuntimeLogIconButton Button;
+            public readonly RectTransform Rect;
+            public readonly RuntimeLogIconButton Icon;
             public readonly int Option;
+            // 扩展页按钮：没有注册任何扩展页时整体不占位，避免抽屉出现空洞
+            public readonly bool ExtensionOnly;
 
             public DrawerItem(RuntimeLogIconButton button, int option)
             {
-                Button = button;
+                Rect = button.Rect;
+                Icon = button;
                 Option = option;
+                ExtensionOnly = false;
+            }
+
+            public DrawerItem(RuntimeLogTextButton button, int option)
+            {
+                Rect = button.Rect;
+                Icon = null;
+                Option = option;
+                ExtensionOnly = true;
             }
         }
 
         const int AlwaysVisibleOption = -1;
         static readonly Vector2 TopLeft = new Vector2(0f, 1f);
 
-        readonly List<DrawerItem> _drawerItems = new List<DrawerItem>(11);
+        readonly List<DrawerItem> _drawerItems = new List<DrawerItem>(12);
 
         RectTransform _drawerRoot;
         RectTransform _drawerPanel;
@@ -38,6 +51,7 @@ namespace RuntimeLogPanel
         RuntimeLogIconButton _btnScene;
         RuntimeLogIconButton _btnMemory;
         RuntimeLogIconButton _btnFps;
+        RuntimeLogTextButton _btnGm;
 
         Text _labelTime;
         Text _labelScene;
@@ -80,6 +94,7 @@ namespace RuntimeLogPanel
             AddDrawerButton("CopyAll", RuntimeLogPanelStyle.IconCopyAll, OnCopyAllClicked, (int)ToolbarOption.CopyAll);
             AddDrawerButton("Save", RuntimeLogPanelStyle.IconSave, OnSaveClicked, (int)ToolbarOption.Save);
             AddDrawerButton("Info", RuntimeLogPanelStyle.IconInfo, () => ShowPage(Page.Info), AlwaysVisibleOption);
+            _btnGm = AddDrawerTextButton("Gm", "GM", () => ShowSubPage(RuntimeLogPanelBootstrap.GmPageId));
 
             BuildDrawerLabels();
             _drawerRoot.gameObject.SetActive(false);
@@ -91,6 +106,15 @@ namespace RuntimeLogPanel
             button.Button.onClick.AddListener(onClick);
             RuntimeLogPanelUIFactory.SetAnchored(button.Rect, TopLeft, TopLeft, Vector2.zero, Vector2.zero);
             _drawerItems.Add(new DrawerItem(button, option));
+            return button;
+        }
+
+        RuntimeLogTextButton AddDrawerTextButton(string name, string text, UnityAction onClick)
+        {
+            RuntimeLogTextButton button = RuntimeLogPanelUIFactory.CreateTextButton(_drawerPanel, name, text);
+            button.Button.onClick.AddListener(onClick);
+            RuntimeLogPanelUIFactory.SetAnchored(button.Rect, TopLeft, TopLeft, Vector2.zero, Vector2.zero);
+            _drawerItems.Add(new DrawerItem(button, AlwaysVisibleOption));
             return button;
         }
 
@@ -135,15 +159,19 @@ namespace RuntimeLogPanel
             for (int i = 0; i < _drawerItems.Count; i++)
             {
                 DrawerItem item = _drawerItems[i];
-                bool visible = item.Option == AlwaysVisibleOption || _optionVisible[item.Option];
-                item.Button.Rect.gameObject.SetActive(visible);
+                bool visible = (item.Option == AlwaysVisibleOption || _optionVisible[item.Option])
+                    && (!item.ExtensionOnly || RuntimeLogPanelBootstrap.HasPages);
+                item.Rect.gameObject.SetActive(visible);
                 if (!visible)
                     continue;
 
                 int column = visibleCount % perRow;
                 int row = visibleCount / perRow;
-                item.Button.Rect.anchoredPosition = new Vector2(pad + column * (side + gap), -(pad + row * (side + gap)));
-                item.Button.SetSize(side, side);
+                item.Rect.anchoredPosition = new Vector2(pad + column * (side + gap), -(pad + row * (side + gap)));
+                if (item.Icon != null)
+                    item.Icon.SetSize(side, side);
+                else
+                    item.Rect.sizeDelta = new Vector2(side, side);
                 visibleCount++;
             }
 
@@ -153,6 +181,8 @@ namespace RuntimeLogPanel
             RuntimeLogPanelUIFactory.SetTopStretch(_drawerPanel, 0f, height);
 
             int fontSize = RuntimeLogPanelStyle.BodyFontSizeOf(_rowHeight);
+            _btnGm.Label.fontSize = fontSize;
+            _btnGm.Label.resizeTextMaxSize = fontSize;
             PlaceButtonLabel(_labelTime, _btnTime, fontSize);
             PlaceButtonLabel(_labelScene, _btnScene, fontSize);
             PlaceButtonLabel(_labelMemory, _btnMemory, fontSize);
@@ -260,7 +290,7 @@ namespace RuntimeLogPanel
 
             if (_optionVisible[(int)ToolbarOption.Memory])
             {
-                float memoryMB = GC.GetTotalMemory(false) / (1024f * 1024f);
+                float memoryMB = _core.ManagedMemoryMB;
                 int tenths = (int)(memoryMB * 10f);
                 if (tenths != _lastMemoryTenths)
                 {

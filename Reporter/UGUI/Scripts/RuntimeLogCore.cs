@@ -112,6 +112,8 @@ namespace RuntimeLogPanel
     internal sealed class RuntimeLogCore
     {
         const float BytesToMB = 1f / (1024f * 1024f);
+        // GC 查询是原生调用，按日志条数触发会随日志密度放大 CPU 开销，改为固定间隔采样
+        const float MemorySampleInterval = 0.5f;
         const int EntryOverheadBytes = 96;
         const int SceneTableSize = 256;
         const ulong HashOffset = 14695981039346656037UL;
@@ -134,6 +136,8 @@ namespace RuntimeLogPanel
         long _filteredEvictedTotal;
         long _estimatedBytes;
         float _currentFps;
+        float _managedMemoryMB;
+        float _lastMemorySampleTime = float.NegativeInfinity;
         byte _currentSceneId;
 
         bool _collapse;
@@ -163,6 +167,8 @@ namespace RuntimeLogPanel
         public float CurrentFps => _currentFps;
         public byte CurrentSceneId => _currentSceneId;
         public float LogsMemoryMB => _estimatedBytes * BytesToMB;
+        // 日志条目的内存列与 Info/Drawer 共用同一份采样值，避免各自触发原生 GC 查询
+        public float ManagedMemoryMB => _managedMemoryMB;
         public bool ClearOnSceneLoaded { get; set; }
 
         public int GetTotalCount(RuntimeLogGroup group)
@@ -216,6 +222,14 @@ namespace RuntimeLogPanel
             _currentFps = fps;
         }
 
+        public void SampleMemory(float now)
+        {
+            if (now - _lastMemorySampleTime < MemorySampleInterval)
+                return;
+            _lastMemorySampleTime = now;
+            _managedMemoryMB = GC.GetTotalMemory(false) * BytesToMB;
+        }
+
         public void SetCurrentScene(byte sceneId, string sceneName)
         {
             _sceneNames[sceneId] = sceneName;
@@ -239,7 +253,7 @@ namespace RuntimeLogPanel
             long hash = ComputePairHash(condition, stacktrace);
             RuntimeLogEntry entry = _entries[slot];
             entry.Reset(++_serial, type, UnityEngine.Time.realtimeSinceStartup,
-                GC.GetTotalMemory(false) * BytesToMB, _currentFps, _currentSceneId, hash);
+                _managedMemoryMB, _currentFps, _currentSceneId, hash);
 
             int group = (int)GroupOf(type);
             bool isGroupHead;

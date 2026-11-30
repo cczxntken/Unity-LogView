@@ -24,10 +24,20 @@ namespace RuntimeLogPanel
         const int FpsRequiredFrames = 10;
         const string BuildInfoFileName = "build_info";
 
+        // GM 扩展页固定 Id，抽屉的「GM」按钮与插件注册共用同一常量，避免字符串双写
+        public const string GmPageId = "GM";
+
         static RuntimeLogPanelBootstrap _instance;
         static string _userData = string.Empty;
+        static readonly Dictionary<string, IRuntimePanelPage> _pages = new Dictionary<string, IRuntimePanelPage>();
+        static readonly List<string> _pageOrder = new List<string>();
 
-        readonly List<Vector2> _gesturePoints = new List<Vector2>(64);
+        // 手势状态按段累加：长时间按住拖动时每帧仍是 O(1)，不会像存点集那样越拖越慢
+        int _gesturePointCount;
+        float _gestureLength;
+        Vector2 _gestureSum;
+        Vector2 _gestureLastPoint;
+        Vector2 _gestureLastDelta;
 
         RuntimeLogCore _core;
         RuntimeLogPanelView _view;
@@ -84,12 +94,80 @@ namespace RuntimeLogPanel
                 instance.OpenPanel();
         }
 
+        // 跳转到已注册的扩展页；面板未建立时先创建，找不到页只报错不抛异常
+        public static void ShowPage(string pageId)
+        {
+            if (string.IsNullOrEmpty(pageId) || !_pages.ContainsKey(pageId))
+            {
+                Debug.LogError("[RuntimeLogPanel] 未找到扩展页: " + pageId);
+                return;
+            }
+
+            RuntimeLogPanelBootstrap instance = GetOrCreate();
+            instance.OpenPanel();
+            instance._view.ShowSubPage(pageId);
+        }
+
+        public static void ShowLogsPage()
+        {
+            RuntimeLogPanelBootstrap instance = GetOrCreate();
+            instance.OpenPanel();
+            instance._view.ShowLogsPage();
+        }
+
+        #endregion
+
+        #region 扩展页注册
+
+        internal static bool HasPages => _pageOrder.Count > 0;
+
+        internal static void RegisterPage(IRuntimePanelPage page)
+        {
+            if (page == null || string.IsNullOrEmpty(page.Id))
+            {
+                Debug.LogError("[RuntimeLogPanel] 扩展页注册失败：页对象或其 Id 为空");
+                return;
+            }
+
+            if (_pages.ContainsKey(page.Id))
+            {
+                Debug.LogWarning("[RuntimeLogPanel] 扩展页重复注册，已忽略: " + page.Id);
+                return;
+            }
+
+            _pages.Add(page.Id, page);
+            _pageOrder.Add(page.Id);
+
+            // 插件可能在面板视图建立之后才注册，这里补建页容器，避免必须重开面板
+            if (_instance != null && _instance._view != null)
+                _instance._view.RegisterSubPage(page);
+        }
+
+        internal static void UnregisterPage(string id)
+        {
+            if (string.IsNullOrEmpty(id) || !_pages.Remove(id))
+                return;
+
+            _pageOrder.Remove(id);
+            if (_instance != null && _instance._view != null)
+                _instance._view.RemoveSubPage(id);
+        }
+
+        // 关闭 Domain Reload 时静态集合会跨播放保留，启动时必须清空
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetPages()
+        {
+            _pages.Clear();
+            _pageOrder.Clear();
+            _instance = null;
+        }
+
         #endregion
 
         #region 单例与生命周期
 
-#if UNITY_EDITOR || DEV_SERVER || TEST_SERVER || DEVELOPMENT_BUILD
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+#if UNITY_LOGVIEW || UNITY_EDITOR || DEVELOPMENT_BUILD
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void AutoCreate()
         {
             GetOrCreate();
@@ -110,6 +188,8 @@ namespace RuntimeLogPanel
         {
             if (_instance != null && _instance != this)
             {
+                // 先停用再销毁：销毁在当前帧末才生效，避免重复实例的 Update 访问尚未初始化的 _core
+                enabled = false;
                 Destroy(gameObject);
                 return;
             }
@@ -118,9 +198,10 @@ namespace RuntimeLogPanel
             _core = new RuntimeLogCore(RuntimeLogPanelStyle.LogCapacity);
             _launchTimeText = DateTime.Now.ToString();
             _fpsLastUpdate = Time.realtimeSinceStartup;
+            _core.SampleMemory(_fpsLastUpdate);
             RegisterCurrentScene();
 
-            // 与 Reporter 各自独立订阅，互不替换对方的回调
+            // 只订阅主线程回调：回调和 AddLog 在同一线程，天然无需加锁或跨线程队列
             _logCallback = _core.AddLog;
             Application.logMessageReceived += _logCallback;
             SceneManager.sceneLoaded += OnSceneLoaded;
@@ -138,7 +219,9 @@ namespace RuntimeLogPanel
 
         void Update()
         {
-            UpdateFps();
+            float now = Time.realtimeSinceStartup;
+            _core.SampleMemory(now);
+            UpdateFps(now);
 
             if (_panelVisible)
             {
@@ -152,10 +235,9 @@ namespace RuntimeLogPanel
             }
         }
 
-        void UpdateFps()
+        void UpdateFps(float now)
         {
             _fpsFrames++;
-            float now = Time.realtimeSinceStartup;
             float elapsed = now - _fpsLastUpdate;
             if (elapsed > FpsUpdateInterval && _fpsFrames > FpsRequiredFrames)
             {
@@ -234,6 +316,10 @@ namespace RuntimeLogPanel
             _view = new RuntimeLogPanelView(_core, _panelRect, _launchTimeText);
             _view.UserData = _userData;
             _view.CloseRequested += ClosePanel;
+
+            // 插件页通常在视图之前注册，视图建立后按注册顺序补建容器
+            for (int i = 0; i < _pageOrder.Count; i++)
+                _view.RegisterSubPage(_pages[_pageOrder[i]]);
 
             StartCoroutine(LoadBuildInfoAsync());
         }
@@ -316,8 +402,9 @@ namespace RuntimeLogPanel
 
         void ResetGesture()
         {
-            _gesturePoints.Clear();
-            _gestureCount = 0;
+            _gesturePointCount = 0;
+            _gestureLength = 0f;
+            _gestureSum = Vector2.zero;
         }
 
         bool IsGestureDone()
@@ -326,38 +413,43 @@ namespace RuntimeLogPanel
             if (isMultiTouch || wasReleased)
             {
                 ResetGesture();
+                return false;
             }
-            else if (isPressed)
-            {
-                int last = _gesturePoints.Count - 1;
-                if (last < 0 || (position - _gesturePoints[last]).magnitude > GestureMinStep)
-                    _gesturePoints.Add(position);
-            }
-
-            if (_gesturePoints.Count < GestureMinPoints)
+            if (!isPressed)
                 return false;
 
-            Vector2 sum = Vector2.zero;
-            Vector2 previousDelta = Vector2.zero;
-            float length = 0f;
-            for (int i = 0; i < _gesturePoints.Count - 2; i++)
+            if (_gesturePointCount == 0)
             {
-                Vector2 delta = _gesturePoints[i + 1] - _gesturePoints[i];
-                length += delta.magnitude;
-                sum += delta;
-
-                if (Vector2.Dot(delta, previousDelta) < 0f)
-                {
-                    ResetGesture();
-                    return false;
-                }
-                previousDelta = delta;
+                _gestureLastPoint = position;
+                _gesturePointCount = 1;
+                return false;
             }
 
-            float gestureBase = (Screen.width + Screen.height) / 4;
-            if (length > gestureBase && sum.magnitude < gestureBase * 0.5f)
+            Vector2 delta = position - _gestureLastPoint;
+            if (delta.sqrMagnitude <= GestureMinStep * GestureMinStep)
+                return false;
+
+            // 方向反转说明不是在绕圈，丢弃已累积的轨迹
+            if (_gesturePointCount > 1 && Vector2.Dot(delta, _gestureLastDelta) < 0f)
             {
-                _gesturePoints.Clear();
+                ResetGesture();
+                return false;
+            }
+
+            _gestureLength += delta.magnitude;
+            _gestureSum += delta;
+            _gestureLastDelta = delta;
+            _gestureLastPoint = position;
+            _gesturePointCount++;
+
+            if (_gesturePointCount < GestureMinPoints)
+                return false;
+
+            // 路径足够长但首尾接近，判定为一次闭环
+            float gestureBase = (Screen.width + Screen.height) / 4f;
+            if (_gestureLength > gestureBase && _gestureSum.sqrMagnitude < gestureBase * gestureBase * 0.25f)
+            {
+                ResetGesture();
                 _gestureCount++;
                 if (_gestureCount >= NumOfCircleToShow)
                 {
